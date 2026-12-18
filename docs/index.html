@@ -57,7 +57,26 @@ body{background:#0d0f14!important;color:#eef1f6}
 .crimi-nav a.on{background:#e63946;border-color:#e63946;color:#fff;font-weight:700}
 .crimi-nav a:hover{color:#fff}
 </style>
-</head>
+<style>
+/* Responzivní úpravy: mobil, iPad, počítač */
+img,iframe{max-width:100%}
+@media(max-width:900px){
+ .grid{grid-template-columns:1fr!important}
+ #map{height:380px!important}
+ header,nav{flex-wrap:wrap}
+ h1{font-size:26px!important}
+}
+@media(max-width:600px){
+ body{padding:10px!important}
+ #map{height:300px!important}
+ h1{font-size:22px!important}
+ nav a{padding:6px 8px!important;font-size:14px}
+ #cityClock{gap:8px!important;font-size:13px!important}
+}
+@media(min-width:901px) and (max-width:1200px){
+ #map{height:460px!important}
+}
+</style></head>
 <body>
 <header><nav class="crimi-nav"><span class="brand">CRIMI<b>.</b></span><a href="https://crimi-world.onrender.com">← Crimi World</a><a class="" href="https://krimi-cz-2.onrender.com">Crimi CZ</a><a class="" href="https://crime-map-i742.onrender.com">Crimi USA</a><a class="on" href="https://japan-krimi-izjf.onrender.com">Crimi Japan</a></nav>
   <h1>日本犯罪ニュースマップ<small>Japan Crime News Map</small></h1>
