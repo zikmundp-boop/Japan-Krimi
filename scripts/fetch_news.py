@@ -27,7 +27,7 @@ PREFS = ["北海道","青森県","岩手県","宮城県","秋田県","山形県"
 NEEDLES = {p: p for p in PREFS}
 for p in PREFS:
     if p != "北海道":
-        NEEDLES[p[:-1]] = p          # 東京, 京都, 神奈川 ...
+        NEEDLES[p[:-1]] = p  # 東京, 京都, 神奈川 ...
 NEEDLES.update({"警視庁": "東京都", "道警": "北海道"})
 for w in "千代田区 新宿区 文京区 台東区 墨田区 江東区 品川区 目黒区 大田区 世田谷区 渋谷区 中野区 杉並区 豊島区 荒川区 板橋区 練馬区 足立区 葛飾区 江戸川区 歌舞伎町 池袋 秋葉原 六本木 八王子 立川 町田".split():
     NEEDLES[w] = "東京都"
@@ -51,12 +51,12 @@ def find_pref(text):
 
 GATE = re.compile(r"逮捕|容疑|送検|起訴|事件|警察|県警|警視庁|府警|道警|強盗|殺人|殺害|放火|詐欺|ひき逃げ")
 CATS = [
-    ("murder",  r"殺人|殺害|刺殺|絞殺|死体遺棄|遺体|殺され"),
+    ("murder", r"殺人|殺害|刺殺|絞殺|死体遺棄|遺体|殺され"),
     ("robbery", r"強盗|強奪|ひったくり"),
-    ("arson",   r"放火"),
-    ("drugs",   r"覚醒剤|覚せい剤|大麻|麻薬|薬物|MDMA|コカイン"),
-    ("fraud",   r"詐欺|架空請求|闇バイト"),
-    ("theft",   r"窃盗|万引|盗難|盗んだ|盗んで|盗み"),
+    ("arson", r"放火"),
+    ("drugs", r"覚醒剤|覚せい剤|大麻|麻薬|薬物|MDMA|コカイン"),
+    ("fraud", r"詐欺|架空請求|闇バイト"),
+    ("theft", r"窃盗|万引|盗難|盗んだ|盗んで|盗み"),
     ("assault", r"傷害|暴行|刺され|刺した|殴"),
     ("traffic", r"ひき逃げ|飲酒運転|酒気帯び|あおり運転|死亡事故|交通事故"),
 ]
@@ -79,3 +79,68 @@ def parse_time(s):
     except Exception:
         try:
             d = datetime.fromisoformat(s.replace("Z", "+00:00"))
+        except Exception:
+            return None
+    if d.tzinfo is None:
+        d = d.replace(tzinfo=JST)
+    return d.astimezone(timezone.utc)
+
+def parse_feed(data, source):
+    root = ET.fromstring(data)
+    for el in root.iter():
+        if tag(el) not in ("item", "entry"):
+            continue
+        d = {}
+        for c in el:
+            t = tag(c)
+            if t == "link" and not (c.text or "").strip():
+                d["link"] = c.get("href", "")
+            else:
+                d.setdefault(t, (c.text or "").strip())
+        title = d.get("title", "")
+        desc = re.sub(r"<[^>]+>", "", d.get("description", "") or d.get("summary", ""))
+        link = d.get("link") or d.get("guid", "")
+        t = parse_time(d.get("pubDate") or d.get("date") or d.get("published") or d.get("updated"))
+        if not title or not link:
+            continue
+        text = title + " " + desc
+        if not GATE.search(text):
+            continue
+        yield {"title": title, "link": link, "source": source,
+               "time": (t or datetime.now(timezone.utc)).isoformat(),
+               "category": categorize(text), "prefecture": find_pref(text)}
+
+def fetch(url):
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Japan-Krimi news fetcher)"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return r.read()
+
+def main():
+    items = {}
+    if OUT.exists():
+        try:
+            for i in json.loads(OUT.read_text("utf-8")).get("items", []):
+                items[i["link"]] = i
+        except Exception as e:
+            print("old news.json unreadable:", e)
+    new = 0
+    for source, url in FEEDS:
+        try:
+            got = list(parse_feed(fetch(url), source))
+            print(f"{source}: {len(got)} crime items")
+            for i in got:
+                if i["link"] not in items:
+                    new += 1
+                items[i["link"]] = i
+        except Exception as e:
+            print(f"{source}: FAILED ({e})", file=sys.stderr)
+    cutoff = datetime.now(timezone.utc) - timedelta(days=KEEP_DAYS)
+    out = sorted((i for i in items.values() if datetime.fromisoformat(i["time"]) >= cutoff),
+                 key=lambda i: i["time"], reverse=True)[:3000]
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(json.dumps({"updated": datetime.now(timezone.utc).isoformat(), "items": out},
+                              ensure_ascii=False), "utf-8")
+    print(f"{new} new, {len(out)} total")
+
+if __name__ == "__main__":
+    main()
